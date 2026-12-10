@@ -1,0 +1,57 @@
+# Product Opportunity Brief: HypertrophyOS
+
+| Attribute | Details |
+| :--- | :--- |
+| **Document ID** | `docs/00-PRODUCT-BRIEF.md` |
+| **Lifecycle Stage** | Phase 1A — Pre-PRD Discovery |
+| **Owners** | Founder / Product Manager & Sports Scientist (SME) |
+| **Status** | Approved |
+
+---
+
+## 1. Executive Vision & Thesis
+**HypertrophyOS** is an offline-first, evidence-based hypertrophy training engine built for lifters who want measurable muscle growth without guesswork. While mainstream workout apps act as passive digital notebooks—counting raw sets and total weight lifted regardless of effort or anatomical overlap—HypertrophyOS translates exercise science directly into real-time gym decisions: tracking true stimulating sets via **Reps in Reserve (RIR)**, distributing fractional muscle-group volume across compound movements, and prescribing automated double-progression targets for every session.
+
+---
+
+## 2. The Problem Statement
+Intermediate and serious physique-focused lifters face three persistent gaps in existing workout tracking tools:
+* **Raw Volume Distortion:** Standard trackers treat a low-effort warm-up set at 5+ RIR identically to a high-tension working set at 1 RIR. Lifters overestimate their weekly productive volume and stall without knowing why.
+* **Blind Compound Overlap:** Performing 4 sets of Flat Barbell Bench Press and 3 sets of Overhead Press imposes significant stimulus on the anterior deltoids and triceps, yet conventional trackers either ignore secondary muscle fatigue or require manual spreadsheet math.
+* **Gym-Floor Friction & Connectivity Drops:** Cloud-dependent apps lag inside commercial gyms with poor cellular reception, and cluttered social feeds slow down set logging between rest intervals.
+
+---
+
+## 3. Target User Persona (Primary Beachhead)
+
+| Attribute | Persona Definition: The Evidence-Based Intermediate Lifter |
+| :--- | :--- |
+| **Training Profile** | Trains 3–6 days/week using structured hypertrophy splits (Push/Pull/Legs, Upper/Lower, or Full Body) across 4–8 week mesocycles. |
+| **Current Workflow** | Uses generic loggers (Strong, Hevy) alongside manual Notes or spreadsheets to track RIR, weekly muscle sets, and progressive overload. |
+| **Core Motivation** | Maximizing mechanical tension and managing fatigue within Minimum Effective Volume (MEV) to Maximum Recoverable Volume (MRV) bounds. |
+| **Key Constraint** | Requires sub-5-second, one-handed set logging on a dark, high-contrast mobile interface that works 100% offline. |
+
+---
+
+## 4. Competitive Landscape & Strategic Differentiation
+
+| Dimension | Generic Loggers (Strong / Hevy) | HypertrophyOS Advantage |
+| :--- | :--- | :--- |
+| **Volume Accounting** | Counts all logged sets equally; ignores effort proximity to muscular failure. | Filters volume by RIR threshold (0–3 RIR) and weights compound lifts fractionally per muscle. |
+| **Progression Guidance** | Displays past history only; user manually calculates next session targets. | Automated double-progression engine prescribes exact next-session weight and rep targets. |
+| **Architecture & Speed** | Cloud-synced social apps with account walls and network latency. | Offline-first local SQLite engine with zero account wall and instant gym-floor response. |
+| **Visual Ergonomics** | Bright cards, badges, and social feed clutter. | High-contrast "Kinetic Obsidian" dark interface engineered for low-glare gym readability. |
+
+---
+
+## 5. Strategic Boundaries (v1.0 MVP vs. Future Releases)
+* **In Scope for v1.0 (Core Loop):** Offline-first mobile workout logger (Flutter + local SQLite), customizable exercise library with primary/secondary muscle mappings, RIR-filtered effective set and tonnage math, weekly muscle-group volume tracking against MEV/MAV/MRV landmarks, and deterministic double-progression targets.
+* **Deferred to v2.0+:** Cloud account authentication and multi-device sync (Supabase), desktop web analytics dashboard (Next.js), nutrition/bodyweight macro tracking, social sharing, and generative AI coaching chat.
+
+---
+
+## 6. Product Success Criteria (v1.0 Gate)
+Before advancing v1.0 to public release, the product must satisfy three measurable gates:
+1. **Logging Speed:** A lifter can log a completed set (weight, reps, RIR) and trigger the rest timer in **3 taps or fewer** (< 5 seconds).
+2. **Scientific Determinism:** 100% of effective-set, fractional muscle volume, tonnage, and progression calculations pass automated unit verification against the Phase 2 Domain Specification (`docs/02-DOMAIN-SPEC.md`).
+3. **Zero-Network Resilience:** Full workout creation, logging, rest timing, and weekly volume recalculation execute with zero errors in Airplane Mode.
