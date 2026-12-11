@@ -41,8 +41,8 @@
 ---
 
 ## Milestone 4: Kinetic Obsidian Theme & Core UI Shell (`lib/ui/theme/`)
-- [ ] Implement `AppColors`, `AppTypography` (with `tabularFigures` enforced on numeric styles), and `AppTheme` (`ThemeData.dark()`).
-- [ ] Build the 4-tab root navigation shell (`Train`, `Volume`, `History`, `Library`) with the docked `56dp` persistent active-session bar.
+- [x] Implement `AppColors`, `AppTypography` (with `tabularFigures` enforced on numeric styles), and `AppTheme` (`ThemeData.dark()`).
+- [x] Build the 4-tab root navigation shell (`Train`, `Volume`, `History`, `Library`) with the docked `56dp` persistent active-session bar.
 
 ---
 

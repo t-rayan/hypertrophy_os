@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/database/app_database.dart';
 import '../data/repositories/workout_repository.dart';
+import 'active_workout_controller.dart';
 
 final appDatabaseProvider = Provider<AppDatabase>((ref) {
   final db = AppDatabase();
@@ -13,6 +14,18 @@ final appDatabaseProvider = Provider<AppDatabase>((ref) {
 final workoutRepositoryProvider = Provider<WorkoutRepository>((ref) {
   final db = ref.watch(appDatabaseProvider);
   return WorkoutRepository(db);
+});
+
+final activeWorkoutControllerProvider =
+    ChangeNotifierProvider<ActiveWorkoutController>((ref) {
+      return ActiveWorkoutController();
+    });
+
+final workoutHistoryProvider = StreamProvider<List<WorkoutSessionHistoryItem>>((
+  ref,
+) {
+  final repo = ref.watch(workoutRepositoryProvider);
+  return repo.watchWorkoutHistory();
 });
 
 final currentWeekVolumeProvider = FutureProvider<List<MuscleVolumeSummary>>((

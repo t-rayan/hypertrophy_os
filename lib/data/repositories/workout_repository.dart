@@ -21,6 +21,70 @@ class MuscleVolumeSummary {
   });
 }
 
+class CompletedSetInput {
+  final double weightKg;
+  final int reps;
+  final int rir;
+  final bool isEffectiveSet;
+
+  const CompletedSetInput({
+    required this.weightKg,
+    required this.reps,
+    required this.rir,
+    required this.isEffectiveSet,
+  });
+}
+
+class CompletedExerciseInput {
+  final String exerciseName;
+  final List<CompletedSetInput> sets;
+
+  const CompletedExerciseInput({
+    required this.exerciseName,
+    required this.sets,
+  });
+}
+
+class WorkoutSessionHistoryItem {
+  final String sessionId;
+  final DateTime startedAt;
+  final DateTime? completedAt;
+  final bool isDeload;
+  final int totalSets;
+  final int effectiveSets;
+  final double totalTonnageKg;
+  final List<String> exerciseNames;
+
+  const WorkoutSessionHistoryItem({
+    required this.sessionId,
+    required this.startedAt,
+    required this.completedAt,
+    required this.isDeload,
+    required this.totalSets,
+    required this.effectiveSets,
+    required this.totalTonnageKg,
+    required this.exerciseNames,
+  });
+}
+
+class _SessionAccumulator {
+  _SessionAccumulator({
+    required this.sessionId,
+    required this.startedAt,
+    required this.completedAt,
+    required this.isDeload,
+  });
+
+  final String sessionId;
+  final DateTime startedAt;
+  final DateTime? completedAt;
+  final bool isDeload;
+  final Map<String, String> exerciseOrder = {};
+  int totalSets = 0;
+  int effectiveSets = 0;
+  double totalTonnageKg = 0.0;
+}
+
 class WorkoutRepository {
   final AppDatabase _db;
   final Uuid _uuid;
@@ -116,6 +180,161 @@ class WorkoutRepository {
           ),
         );
     return id;
+  }
+
+  Future<String> saveCompletedWorkout({
+    DateTime? startedAt,
+    bool isDeload = false,
+    required List<CompletedExerciseInput> exercises,
+  }) async {
+    return _db.transaction(() async {
+      final sessionTime = startedAt ?? DateTime.now();
+      final sessionId = await startSession(
+        startedAt: sessionTime,
+        isDeload: isDeload,
+      );
+
+      final allExercises = await _db.select(_db.exercises).get();
+      final byLowerName = <String, Exercise>{
+        for (final ex in allExercises) ex.name.trim().toLowerCase(): ex,
+      };
+
+      var sortOrder = 0;
+      for (final exBlock in exercises) {
+        final matched =
+            byLowerName[exBlock.exerciseName.trim().toLowerCase()] ??
+            (allExercises.isNotEmpty ? allExercises.first : null);
+
+        String exerciseId;
+        if (matched != null) {
+          exerciseId = matched.id;
+        } else {
+          exerciseId = 'ex_${_uuid.v4()}';
+          await _db
+              .into(_db.exercises)
+              .insert(
+                ExercisesCompanion.insert(
+                  id: exerciseId,
+                  name: exBlock.exerciseName,
+                  primaryMuscleKey: MuscleGroup.chest.name,
+                  secondaryMultipliersJson: Value(
+                    jsonEncode(<String, double>{}),
+                  ),
+                  defaultRepMin: const Value(8),
+                  defaultRepMax: const Value(12),
+                  defaultIncrementKg: const Value(2.5),
+                  isCustom: const Value(true),
+                ),
+              );
+        }
+
+        final sessionExerciseId = await addExerciseToSession(
+          sessionId: sessionId,
+          exerciseId: exerciseId,
+          sortOrder: sortOrder++,
+        );
+
+        for (var i = 0; i < exBlock.sets.length; i++) {
+          final s = exBlock.sets[i];
+          await logSet(
+            sessionExerciseId: sessionExerciseId,
+            setNumber: i + 1,
+            weightKg: s.weightKg,
+            reps: s.reps,
+            rir: s.rir,
+            isWarmup: !s.isEffectiveSet,
+            loggedAt: DateTime.now(),
+          );
+        }
+      }
+
+      await (_db.update(
+        _db.workoutSessions,
+      )..where((t) => t.id.equals(sessionId))).write(
+        WorkoutSessionsCompanion(
+          status: const Value('completed'),
+          completedAt: Value(DateTime.now()),
+        ),
+      );
+
+      return sessionId;
+    });
+  }
+
+  Stream<List<WorkoutSessionHistoryItem>> watchWorkoutHistory() {
+    final query =
+        _db.select(_db.workoutSessions).join([
+            leftOuterJoin(
+              _db.sessionExercises,
+              _db.sessionExercises.sessionId.equalsExp(_db.workoutSessions.id),
+            ),
+            leftOuterJoin(
+              _db.exercises,
+              _db.exercises.id.equalsExp(_db.sessionExercises.exerciseId),
+            ),
+            leftOuterJoin(
+              _db.loggedSets,
+              _db.loggedSets.sessionExerciseId.equalsExp(
+                _db.sessionExercises.id,
+              ),
+            ),
+          ])
+          ..where(
+            _db.workoutSessions.status.equals('completed') |
+                _db.workoutSessions.completedAt.isNotNull(),
+          )
+          ..orderBy([
+            OrderingTerm.desc(_db.workoutSessions.startedAt),
+            OrderingTerm.asc(_db.sessionExercises.sortOrder),
+            OrderingTerm.asc(_db.loggedSets.setNumber),
+          ]);
+
+    return query.watch().map((rows) {
+      final grouped = <String, _SessionAccumulator>{};
+
+      for (final row in rows) {
+        final session = row.readTable(_db.workoutSessions);
+        final se = row.readTableOrNull(_db.sessionExercises);
+        final exercise = row.readTableOrNull(_db.exercises);
+        final setRow = row.readTableOrNull(_db.loggedSets);
+
+        final acc = grouped.putIfAbsent(
+          session.id,
+          () => _SessionAccumulator(
+            sessionId: session.id,
+            startedAt: session.startedAt,
+            completedAt: session.completedAt,
+            isDeload: session.isDeload,
+          ),
+        );
+
+        if (se != null && exercise != null) {
+          acc.exerciseOrder.putIfAbsent(se.id, () => exercise.name);
+        }
+
+        if (setRow != null) {
+          acc.totalSets += 1;
+          if (!setRow.isWarmup) {
+            acc.effectiveSets += 1;
+          }
+          acc.totalTonnageKg += setRow.weightKg * setRow.reps;
+        }
+      }
+
+      return [
+        for (final acc in grouped.values)
+          WorkoutSessionHistoryItem(
+            sessionId: acc.sessionId,
+            startedAt: acc.startedAt,
+            completedAt: acc.completedAt,
+            isDeload: acc.isDeload,
+            totalSets: acc.totalSets,
+            effectiveSets: acc.effectiveSets,
+            totalTonnageKg: acc.totalTonnageKg,
+            exerciseNames: acc.exerciseOrder.values.toList(),
+          ),
+      ];
+    });
   }
 
   /// Computes weekly fractional sets and volume zone for all 14 muscles
