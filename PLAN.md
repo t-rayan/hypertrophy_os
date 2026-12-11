@@ -15,28 +15,28 @@
 ---
 
 ## Milestone 1: Flutter Project Scaffold & Tooling
-- [ ] Initialize Flutter project (`hypertrophy_os`) with clean folder structure (`lib/domain`, `lib/data`, `lib/state`, `lib/ui`, `test/domain`, `test/data`).
-- [ ] Configure `pubspec.yaml` with `flutter_riverpod`, `drift`, `sqlite3_flutter_libs`, `path_provider`, `path`, `uuid`, and dev dependencies `drift_dev`, `build_runner`, `flutter_test`.
-- [ ] Verify baseline build compiles cleanly with `flutter analyze`.
+- [x] Initialize Flutter project (`hypertrophy_os`) with clean folder structure (`lib/domain`, `lib/data`, `lib/state`, `lib/ui`, `test/domain`, `test/data`).
+- [x] Configure `pubspec.yaml` with `flutter_riverpod`, `drift`, `sqlite3_flutter_libs`, `path_provider`, `path`, `uuid`, and dev dependencies `drift_dev`, `build_runner`, `flutter_test`.
+- [x] Verify baseline build compiles cleanly with `flutter analyze`.
 
 ---
 
 ## Milestone 2: Pure Dart Domain Engine & Golden Unit Tests (`lib/domain/`)
-- [ ] Implement canonical enums: `MuscleGroup` (all 14 muscles with default MEV/MAV/MRV), `SetType`, `VolumeZone`, and `ProgressionAction`.
-- [ ] Implement immutable domain models (`ExerciseModel`, `LoggedSetModel`, `VolumeLandmarkModel`, `ProgressionPrescription`).
-- [ ] Implement `VolumeCalculator` (0–3 RIR stimulus qualification, fractional muscle volume distribution, raw vs. effective tonnage).
-- [ ] Implement `E1rmCalculator` (RIR-adjusted Epley formula with bodyweight load resolution).
-- [ ] Implement `ProgressionEngine` (4-rule deterministic double-progression evaluator).
-- [ ] Encode and pass all unit tests in `test/domain/`, including **Golden Vectors A, B, and C** from `docs/md/02-DOMAIN-SPEC.md §7`.
+- [x] Implement canonical enums: `MuscleGroup` (all 14 muscles with default MEV/MAV/MRV), `SetType`, `VolumeZone`, and `ProgressionAction`.
+- [x] Implement immutable domain models (`ExerciseModel`, `LoggedSetModel`, `VolumeLandmarkModel`, `ProgressionPrescription`).
+- [x] Implement `VolumeCalculator` (0–3 RIR stimulus qualification, fractional muscle volume distribution, raw vs. effective tonnage).
+- [x] Implement `E1rmCalculator` (RIR-adjusted Epley formula with bodyweight load resolution).
+- [x] Implement `ProgressionEngine` (4-rule deterministic double-progression evaluator).
+- [x] Encode and pass all unit tests in `test/domain/`, including **Golden Vectors A, B, and C** from `docs/md/02-DOMAIN-SPEC.md §7`.
 
 ---
 
 ## Milestone 3: Drift SQLite Database, Seed Data & Repositories (`lib/data/`)
-- [ ] Define Drift tables and foreign keys matching `docs/md/04-ARCHITECTURE.md §3` (`mesocycles`, `workout_templates`, `exercises`, `exercise_muscle_mappings`, `template_exercise_prescriptions`, `workout_sessions`, `logged_sets`, `muscle_volume_landmarks`, `user_preferences`).
-- [ ] Run `dart run build_runner build` to generate `app_database.g.dart`.
-- [ ] Implement first-launch database seeder with 45+ canonical hypertrophy exercises, accurate primary/secondary muscle multipliers, default 14-muscle landmarks, and 3 starter splits (`Push/Pull/Legs`, `Upper/Lower`, `Full Body 3x`).
-- [ ] Implement concrete repositories (`WorkoutRepository`, `VolumeRepository`, `ExerciseRepository`, `SettingsRepository`) and local JSON/CSV export utility.
-- [ ] Pass in-memory Drift SQLite integration tests in `test/data/`.
+- [x] Define Drift tables and foreign keys matching `docs/md/04-ARCHITECTURE.md §3` (`mesocycles`, `workout_templates`, `exercises`, `exercise_muscle_mappings`, `template_exercise_prescriptions`, `workout_sessions`, `logged_sets`, `muscle_volume_landmarks`, `user_preferences`).
+- [x] Run `dart run build_runner build` to generate `app_database.g.dart`.
+- [x] Implement first-launch database seeder with 45+ canonical hypertrophy exercises, accurate primary/secondary muscle multipliers, default 14-muscle landmarks, and 3 starter splits (`Push/Pull/Legs`, `Upper/Lower`, `Full Body 3x`).
+- [x] Implement concrete repositories (`WorkoutRepository`, `VolumeRepository`, `ExerciseRepository`, `SettingsRepository`) and local JSON/CSV export utility.
+- [x] Pass in-memory Drift SQLite integration tests in `test/data/`.
 
 ---
 
