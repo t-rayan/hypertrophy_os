@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:hypertrophy_os/ui/workout/train_screen.dart';
 import '../../application/active_workout_controller.dart';
 import '../../application/providers.dart';
 import '../history/history_tab_view.dart';
@@ -57,7 +58,7 @@ class _AppShellState extends ConsumerState<AppShell> {
       body: IndexedStack(
         index: _currentIndex,
         children: const [
-          ActiveWorkoutScreen(),
+          TrainScreen(),
           _VolumeTabView(),
           HistoryTabView(),
           _LibraryTabView(),

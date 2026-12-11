@@ -67,6 +67,24 @@ class WorkoutSessionHistoryItem {
   });
 }
 
+class UnfinishedSessionSummary {
+  final String sessionId;
+  final DateTime startedAt;
+  final bool isDeload;
+  final int totalSets;
+  final int effectiveSets;
+  final List<String> exerciseNames;
+
+  const UnfinishedSessionSummary({
+    required this.sessionId,
+    required this.startedAt,
+    required this.isDeload,
+    required this.totalSets,
+    required this.effectiveSets,
+    required this.exerciseNames,
+  });
+}
+
 class _SessionAccumulator {
   _SessionAccumulator({
     required this.sessionId,
@@ -337,6 +355,79 @@ class WorkoutRepository {
     });
   }
 
+  Future<UnfinishedSessionSummary?> getLatestUnfinishedSession() async {
+    final rows =
+        await (_db.select(_db.workoutSessions).join([
+                leftOuterJoin(
+                  _db.sessionExercises,
+                  _db.sessionExercises.sessionId.equalsExp(
+                    _db.workoutSessions.id,
+                  ),
+                ),
+                leftOuterJoin(
+                  _db.exercises,
+                  _db.exercises.id.equalsExp(_db.sessionExercises.exerciseId),
+                ),
+                leftOuterJoin(
+                  _db.loggedSets,
+                  _db.loggedSets.sessionExerciseId.equalsExp(
+                    _db.sessionExercises.id,
+                  ),
+                ),
+              ])
+              ..where(
+                _db.workoutSessions.status.equals('in_progress') &
+                    _db.workoutSessions.completedAt.isNull(),
+              )
+              ..orderBy([
+                OrderingTerm.desc(_db.workoutSessions.startedAt),
+                OrderingTerm.asc(_db.sessionExercises.sortOrder),
+                OrderingTerm.asc(_db.loggedSets.setNumber),
+              ]))
+            .get();
+
+    if (rows.isEmpty) return null;
+
+    final firstSession = rows.first.readTable(_db.workoutSessions);
+    final exerciseOrder = <String, String>{};
+    var totalSets = 0;
+    var effectiveSets = 0;
+
+    for (final row in rows) {
+      final session = row.readTable(_db.workoutSessions);
+      if (session.id != firstSession.id) continue;
+
+      final se = row.readTableOrNull(_db.sessionExercises);
+      final ex = row.readTableOrNull(_db.exercises);
+      final setRow = row.readTableOrNull(_db.loggedSets);
+
+      if (se != null && ex != null) {
+        exerciseOrder.putIfAbsent(se.id, () => ex.name);
+      }
+      if (setRow != null) {
+        totalSets += 1;
+        if (!setRow.isWarmup) {
+          effectiveSets += 1;
+        }
+      }
+    }
+
+    return UnfinishedSessionSummary(
+      sessionId: firstSession.id,
+      startedAt: firstSession.startedAt,
+      isDeload: firstSession.isDeload,
+      totalSets: totalSets,
+      effectiveSets: effectiveSets,
+      exerciseNames: exerciseOrder.values.toList(),
+    );
+  }
+
+  Future<void> discardSession(String sessionId) async {
+    await (_db.delete(
+      _db.workoutSessions,
+    )..where((t) => t.id.equals(sessionId))).go();
+  }
+
   /// Computes weekly fractional sets and volume zone for all 14 muscles
   /// for sets logged from [weekStart] (inclusive) to [weekEnd] (exclusive).
   Future<List<MuscleVolumeSummary>> getWeeklyVolumeSummary({
@@ -473,6 +564,64 @@ class WorkoutRepository {
       targetRepMin: exRow.defaultRepMin,
       targetRepMax: exRow.defaultRepMax,
       incrementKg: exRow.defaultIncrementKg,
+    );
+  }
+
+  Future<ProgressionRecommendation> getProgressionForExerciseName(
+    String exerciseName, {
+    required List<SetRecord> sessionSets,
+  }) async {
+    final normalized = exerciseName.trim().toLowerCase();
+    final allExercises = await _db.select(_db.exercises).get();
+    Exercise? exRow;
+    for (final candidate in allExercises) {
+      if (candidate.name.trim().toLowerCase() == normalized) {
+        exRow = candidate;
+        break;
+      }
+    }
+
+    final targetRepMin = exRow?.defaultRepMin ?? 8;
+    final targetRepMax = exRow?.defaultRepMax ?? 12;
+    final incrementKg = exRow?.defaultIncrementKg ?? 2.5;
+
+    List<SetRecord> sets = sessionSets;
+    if (exRow != null) {
+      final setRows =
+          await (_db.select(_db.loggedSets).join([
+                  innerJoin(
+                    _db.sessionExercises,
+                    _db.sessionExercises.id.equalsExp(
+                      _db.loggedSets.sessionExerciseId,
+                    ),
+                  ),
+                ])
+                ..where(_db.sessionExercises.exerciseId.equals(exRow.id))
+                ..orderBy([OrderingTerm.desc(_db.loggedSets.loggedAt)]))
+              .get();
+
+      if (setRows.isNotEmpty) {
+        sets = setRows
+            .map((r) => r.readTable(_db.loggedSets))
+            .map(
+              (s) => SetRecord(
+                weightKg: s.weightKg,
+                reps: s.reps,
+                rir: s.rir,
+                isWarmup: s.isWarmup,
+              ),
+            )
+            .toList()
+            .reversed
+            .toList();
+      }
+    }
+
+    return ProgressionEngine.evaluateNextSession(
+      lastSessionSets: sets,
+      targetRepMin: targetRepMin,
+      targetRepMax: targetRepMax,
+      incrementKg: incrementKg,
     );
   }
 }

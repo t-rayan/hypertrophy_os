@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../application/active_workout_controller.dart';
 import '../../application/providers.dart';
 import '../theme/app_colors.dart';
+import 'rest_timer_dock.dart';
+import 'session_summary_sheet.dart';
 
 class ActiveWorkoutScreen extends ConsumerStatefulWidget {
   const ActiveWorkoutScreen({super.key});
@@ -14,6 +16,16 @@ class ActiveWorkoutScreen extends ConsumerStatefulWidget {
 
 class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
   bool _isSaving = false;
+
+  static const Set<String> _isolationExercises = {
+    'Cable Lateral Raise',
+    'Skull Crusher',
+    'Barbell Curl',
+  };
+
+  int _restSecondsForExercise(String exerciseName) {
+    return _isolationExercises.contains(exerciseName) ? 90 : 120;
+  }
 
   Future<void> _openAddExerciseSheet() async {
     final selected = await showModalBottomSheet<MapEntry<String, String>>(
@@ -114,6 +126,10 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
           rir: result.rir,
           isEffectiveSet: result.isEffectiveSet,
         );
+
+    ref
+        .read(restTimerNotifierProvider)
+        .startRest(seconds: _restSecondsForExercise(block.exerciseName));
   }
 
   Future<void> _finishSession() async {
@@ -121,7 +137,9 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
 
     FocusScope.of(context).unfocus();
     final controller = ref.read(activeWorkoutControllerProvider);
+    final sessionTitle = controller.sessionTitle;
     final payload = controller.buildCompletedPayload();
+    final sessionStartedAt = payload.startedAt ?? DateTime.now();
 
     setState(() {
       _isSaving = true;
@@ -131,20 +149,22 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
       await ref
           .read(workoutRepositoryProvider)
           .saveCompletedWorkout(
-            startedAt: payload.startedAt,
+            startedAt: sessionStartedAt,
             exercises: payload.exercises,
           );
       ref.invalidate(currentWeekVolumeProvider);
+      ref.invalidate(latestUnfinishedSessionProvider);
+      ref.read(restTimerNotifierProvider).skip();
       controller.finishAndResetSession();
 
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(
-            content: Text('Workout saved & weekly volume updated'),
-          ),
-        );
+      await showSessionSummaryModal(
+        context: context,
+        ref: ref,
+        sessionTitle: sessionTitle,
+        startedAt: sessionStartedAt,
+        exercises: payload.exercises,
+      );
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
@@ -162,6 +182,8 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
   @override
   Widget build(BuildContext context) {
     final controller = ref.watch(activeWorkoutControllerProvider);
+    final timerNotifier = ref.watch(restTimerNotifierProvider);
+    final timerState = timerNotifier.state;
 
     if (!controller.isSessionActive) {
       return Center(
@@ -220,44 +242,64 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
         children: [
           _SessionSummaryBar(controller: controller),
           Expanded(
-            child: controller.exercises.isEmpty
-                ? Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Text(
-                          'No exercises in this session yet.',
-                          style: TextStyle(color: AppColors.textSecondary),
+            child: Stack(
+              children: [
+                controller.exercises.isEmpty
+                    ? Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Text(
+                              'No exercises in this session yet.',
+                              style: TextStyle(color: AppColors.textSecondary),
+                            ),
+                            const SizedBox(height: 12),
+                            FilledButton.icon(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: AppColors.amberAccent,
+                                foregroundColor: AppColors.titaniumBg,
+                              ),
+                              onPressed: _openAddExerciseSheet,
+                              icon: const Icon(Icons.add),
+                              label: const Text('Add First Exercise'),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: 12),
-                        FilledButton.icon(
-                          style: FilledButton.styleFrom(
-                            backgroundColor: AppColors.amberAccent,
-                            foregroundColor: AppColors.titaniumBg,
-                          ),
-                          onPressed: _openAddExerciseSheet,
-                          icon: const Icon(Icons.add),
-                          label: const Text('Add First Exercise'),
+                      )
+                    : ListView.separated(
+                        padding: EdgeInsets.fromLTRB(
+                          16,
+                          12,
+                          16,
+                          timerState.isActive ? 96 : 24,
                         ),
-                      ],
+                        itemCount: controller.exercises.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 12),
+                        itemBuilder: (context, index) {
+                          final block = controller.exercises[index];
+                          return _ExerciseCard(
+                            block: block,
+                            onAddSet: () => _openLogSetDialog(block),
+                            onToggleEffective: (setId) =>
+                                controller.toggleSetEffective(block.id, setId),
+                            onDeleteSet: (setId) =>
+                                controller.removeSet(block.id, setId),
+                          );
+                        },
+                      ),
+                if (timerState.isActive)
+                  Positioned(
+                    left: 16,
+                    right: 16,
+                    bottom: 12,
+                    child: RestTimerDock(
+                      timerState: timerState,
+                      onAdjustSeconds: timerNotifier.adjustSeconds,
+                      onSkip: timerNotifier.skip,
                     ),
-                  )
-                : ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-                    itemCount: controller.exercises.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 12),
-                    itemBuilder: (context, index) {
-                      final block = controller.exercises[index];
-                      return _ExerciseCard(
-                        block: block,
-                        onAddSet: () => _openLogSetDialog(block),
-                        onToggleEffective: (setId) =>
-                            controller.toggleSetEffective(block.id, setId),
-                        onDeleteSet: (setId) =>
-                            controller.removeSet(block.id, setId),
-                      );
-                    },
                   ),
+              ],
+            ),
           ),
         ],
       ),

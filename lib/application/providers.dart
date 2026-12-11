@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/database/app_database.dart';
 import '../data/repositories/workout_repository.dart';
+import '../state/rest_timer_notifier.dart';
 import 'active_workout_controller.dart';
 
 final appDatabaseProvider = Provider<AppDatabase>((ref) {
@@ -21,12 +22,24 @@ final activeWorkoutControllerProvider =
       return ActiveWorkoutController();
     });
 
+final restTimerNotifierProvider = ChangeNotifierProvider<RestTimerNotifier>((
+  ref,
+) {
+  return RestTimerNotifier();
+});
+
 final workoutHistoryProvider = StreamProvider<List<WorkoutSessionHistoryItem>>((
   ref,
 ) {
   final repo = ref.watch(workoutRepositoryProvider);
   return repo.watchWorkoutHistory();
 });
+
+final latestUnfinishedSessionProvider =
+    FutureProvider<UnfinishedSessionSummary?>((ref) async {
+      final repo = ref.watch(workoutRepositoryProvider);
+      return repo.getLatestUnfinishedSession();
+    });
 
 final currentWeekVolumeProvider = FutureProvider<List<MuscleVolumeSummary>>((
   ref,
