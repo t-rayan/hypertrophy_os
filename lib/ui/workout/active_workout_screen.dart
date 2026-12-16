@@ -125,11 +125,27 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
           reps: result.reps,
           rir: result.rir,
           isEffectiveSet: result.isEffectiveSet,
+          isCompleted: false,
         );
+  }
 
-    ref
-        .read(restTimerNotifierProvider)
-        .startRest(seconds: _restSecondsForExercise(block.exerciseName));
+  void _toggleSetCompleted(WorkoutExerciseBlock block, String setId) {
+    final nowCompleted = ref
+        .read(activeWorkoutControllerProvider)
+        .toggleSetCompleted(block.id, setId);
+
+    if (nowCompleted) {
+      ref
+          .read(restTimerNotifierProvider)
+          .startRest(seconds: _restSecondsForExercise(block.exerciseName));
+    }
+  }
+
+  void _deleteExercise(WorkoutExerciseBlock block) {
+    ref.read(activeWorkoutControllerProvider).removeExercise(block.id);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text('Removed ${block.exerciseName}')));
   }
 
   Future<void> _finishSession() async {
@@ -277,13 +293,54 @@ class _ActiveWorkoutScreenState extends ConsumerState<ActiveWorkoutScreen> {
                         separatorBuilder: (_, _) => const SizedBox(height: 12),
                         itemBuilder: (context, index) {
                           final block = controller.exercises[index];
-                          return _ExerciseCard(
-                            block: block,
-                            onAddSet: () => _openLogSetDialog(block),
-                            onToggleEffective: (setId) =>
-                                controller.toggleSetEffective(block.id, setId),
-                            onDeleteSet: (setId) =>
-                                controller.removeSet(block.id, setId),
+                          return Dismissible(
+                            key: ValueKey(block.id),
+                            direction: DismissDirection.endToStart,
+                            background: Container(
+                              alignment: Alignment.centerRight,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 20,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(
+                                  0xFFEF4444,
+                                ).withValues(alpha: 0.18),
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: const Color(
+                                    0xFFEF4444,
+                                  ).withValues(alpha: 0.6),
+                                ),
+                              ),
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.delete_outline,
+                                    color: Color(0xFFEF4444),
+                                  ),
+                                  SizedBox(width: 6),
+                                  Text(
+                                    'Delete',
+                                    style: TextStyle(
+                                      color: Color(0xFFEF4444),
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            onDismissed: (_) => _deleteExercise(block),
+                            child: _ExerciseCard(
+                              block: block,
+                              onAddSet: () => _openLogSetDialog(block),
+                              onToggleCompleted: (setId) =>
+                                  _toggleSetCompleted(block, setId),
+                              onToggleEffective: (setId) => controller
+                                  .toggleSetEffective(block.id, setId),
+                              onDeleteSet: (setId) =>
+                                  controller.removeSet(block.id, setId),
+                            ),
                           );
                         },
                       ),
@@ -554,12 +611,14 @@ class _ExerciseCard extends StatelessWidget {
   const _ExerciseCard({
     required this.block,
     required this.onAddSet,
+    required this.onToggleCompleted,
     required this.onToggleEffective,
     required this.onDeleteSet,
   });
 
   final WorkoutExerciseBlock block;
   final VoidCallback onAddSet;
+  final ValueChanged<String> onToggleCompleted;
   final ValueChanged<String> onToggleEffective;
   final ValueChanged<String> onDeleteSet;
 
@@ -622,8 +681,28 @@ class _ExerciseCard extends StatelessWidget {
                       Expanded(
                         child: Text(
                           '${s.weightKg} kg × ${s.reps} reps · RIR ${s.rir}',
-                          style: const TextStyle(color: AppColors.textPrimary),
+                          style: TextStyle(
+                            color: s.isCompleted
+                                ? AppColors.textPrimary
+                                : AppColors.textSecondary,
+                          ),
                         ),
+                      ),
+                      IconButton(
+                        tooltip: s.isCompleted
+                            ? 'Mark set incomplete'
+                            : 'Complete set & start rest timer',
+                        visualDensity: VisualDensity.compact,
+                        icon: Icon(
+                          s.isCompleted
+                              ? Icons.check_circle
+                              : Icons.radio_button_unchecked,
+                          size: 20,
+                          color: s.isCompleted
+                              ? AppColors.zoneOptimalMav
+                              : AppColors.textMuted,
+                        ),
+                        onPressed: () => onToggleCompleted(s.id),
                       ),
                       ActionChip(
                         label: Text(

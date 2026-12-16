@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:hypertrophy_os/application/providers.dart';
 import 'package:hypertrophy_os/ui/workout/train_screen.dart';
 import '../../application/active_workout_controller.dart';
-import '../../application/providers.dart';
 import '../history/history_tab_view.dart';
 import '../theme/app_colors.dart';
-import '../workout/active_workout_screen.dart';
+import '../volume/volume_screen.dart';
 
 class AppShell extends ConsumerStatefulWidget {
   const AppShell({super.key});
@@ -59,7 +59,7 @@ class _AppShellState extends ConsumerState<AppShell> {
         index: _currentIndex,
         children: const [
           TrainScreen(),
-          _VolumeTabView(),
+          VolumeScreen(),
           HistoryTabView(),
           _LibraryTabView(),
         ],
@@ -227,79 +227,6 @@ class _DockedActiveSessionBar extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _VolumeTabView extends ConsumerWidget {
-  const _VolumeTabView();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final weeklyVolumeAsync = ref.watch(currentWeekVolumeProvider);
-
-    return weeklyVolumeAsync.when(
-      loading: () => const Center(
-        child: CircularProgressIndicator(color: AppColors.amberAccent),
-      ),
-      error: (err, _) => Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Text(
-            'Failed to load weekly volume: $err',
-            style: const TextStyle(color: AppColors.textSecondary),
-            textAlign: TextAlign.center,
-          ),
-        ),
-      ),
-      data: (summaries) {
-        return ListView.separated(
-          padding: const EdgeInsets.all(16),
-          itemCount: summaries.length,
-          separatorBuilder: (_, _) => const SizedBox(height: 10),
-          itemBuilder: (context, index) {
-            final item = summaries[index];
-            return Card(
-              child: ListTile(
-                title: Text(
-                  item.muscle.name,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-                subtitle: Text(
-                  'MEV ${item.landmark.mev} · MAV ${item.landmark.mavLow}–${item.landmark.mavHigh} · MRV ${item.landmark.mrv}',
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-                trailing: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(
-                      '${item.sets.toStringAsFixed(1)} sets',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.amberAccent,
-                      ),
-                    ),
-                    Text(
-                      item.zone.name,
-                      style: const TextStyle(
-                        fontSize: 11,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        );
-      },
     );
   }
 }

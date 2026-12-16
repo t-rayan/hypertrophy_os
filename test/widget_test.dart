@@ -76,6 +76,7 @@ void main() {
           currentWeekVolumeProvider.overrideWith(
             (ref) async => sampleSummaries,
           ),
+          microcycleVolumeProvider.overrideWith((ref) async => sampleSummaries),
         ],
         child: const HypertrophyOsApp(),
       ),
@@ -88,16 +89,16 @@ void main() {
     expect(find.text('Volume'), findsOneWidget);
     expect(find.text('History'), findsOneWidget);
     expect(find.text('Library'), findsOneWidget);
-    expect(find.text('Ready to Train'), findsOneWidget);
-    expect(find.text('Start Workout Session'), findsOneWidget);
+    expect(find.text('Starter Splits'), findsOneWidget);
+    expect(find.text('Push / Pull / Legs'), findsOneWidget);
 
     await tester.tap(find.text('Volume'));
     await _pumpFrames(tester);
 
-    expect(find.text(MuscleGroup.chest.name), findsOneWidget);
-    expect(find.text('12.0 sets'), findsOneWidget);
-    expect(find.text(MuscleGroup.lats.name), findsOneWidget);
-    expect(find.text('6.0 sets'), findsOneWidget);
+    expect(find.text(MuscleGroup.chest.displayName), findsOneWidget);
+    expect(find.text('12 sets'), findsOneWidget);
+    expect(find.text(MuscleGroup.lats.displayName), findsOneWidget);
+    expect(find.text('6 sets'), findsOneWidget);
 
     closed = true;
     await _disposeTestTree(tester, db);
@@ -120,6 +121,7 @@ void main() {
           overrides: [
             appDatabaseProvider.overrideWithValue(db),
             currentWeekVolumeProvider.overrideWith((ref) async => const []),
+            microcycleVolumeProvider.overrideWith((ref) async => const []),
           ],
           child: const HypertrophyOsApp(),
         ),
@@ -127,8 +129,14 @@ void main() {
 
       await _pumpFrames(tester);
 
-      // Start workout session on Train tab
-      await tester.tap(find.text('Start Workout Session'));
+      // Scroll down until 'Start Blank Session' is built and visible, then tap it
+      final startBlankFinder = find.text('Start Blank Session');
+      await tester.scrollUntilVisible(
+        startBlankFinder,
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(startBlankFinder);
       await _pumpFrames(tester);
 
       expect(find.text('No exercises in this session yet.'), findsOneWidget);
@@ -160,7 +168,7 @@ void main() {
 
       expect(find.text('Warmup/Junk'), findsOneWidget);
 
-      // Finish session and return to idle state
+      // Finish session and return to idle Train screen
       await tester.tap(find.text('Finish'));
       await _pumpFrames(
         tester,
@@ -168,7 +176,7 @@ void main() {
         stepDuration: const Duration(milliseconds: 100),
       );
 
-      expect(find.text('Ready to Train'), findsOneWidget);
+      expect(find.text('Starter Splits'), findsOneWidget);
 
       closed = true;
       await _disposeTestTree(tester, db);

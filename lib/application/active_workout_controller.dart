@@ -8,6 +8,7 @@ class LoggedSetEntry {
     required this.reps,
     required this.rir,
     required this.isEffectiveSet,
+    this.isCompleted = false,
   });
 
   final String id;
@@ -15,12 +16,14 @@ class LoggedSetEntry {
   final int reps;
   final int rir;
   final bool isEffectiveSet;
+  final bool isCompleted;
 
   LoggedSetEntry copyWith({
     double? weightKg,
     int? reps,
     int? rir,
     bool? isEffectiveSet,
+    bool? isCompleted,
   }) {
     return LoggedSetEntry(
       id: id,
@@ -28,6 +31,7 @@ class LoggedSetEntry {
       reps: reps ?? this.reps,
       rir: rir ?? this.rir,
       isEffectiveSet: isEffectiveSet ?? this.isEffectiveSet,
+      isCompleted: isCompleted ?? this.isCompleted,
     );
   }
 }
@@ -131,12 +135,18 @@ class ActiveWorkoutController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void removeExercise(String exerciseBlockId) {
+    _exercises.removeWhere((e) => e.id == exerciseBlockId);
+    notifyListeners();
+  }
+
   void addSet({
     required String exerciseBlockId,
     required double weightKg,
     required int reps,
     int rir = 2,
     bool isEffectiveSet = true,
+    bool isCompleted = false,
   }) {
     final index = _exercises.indexWhere((e) => e.id == exerciseBlockId);
     if (index == -1) return;
@@ -149,10 +159,28 @@ class ActiveWorkoutController extends ChangeNotifier {
       reps: reps > 0 ? reps : (previous?.reps ?? 10),
       rir: rir.clamp(0, 10),
       isEffectiveSet: isEffectiveSet,
+      isCompleted: isCompleted,
     );
 
     _exercises[index] = current.copyWith(sets: [...current.sets, newSet]);
     notifyListeners();
+  }
+
+  bool toggleSetCompleted(String exerciseBlockId, String setId) {
+    final exIndex = _exercises.indexWhere((e) => e.id == exerciseBlockId);
+    if (exIndex == -1) return false;
+
+    final ex = _exercises[exIndex];
+    var nowCompleted = false;
+    final updatedSets = ex.sets.map((s) {
+      if (s.id != setId) return s;
+      nowCompleted = !s.isCompleted;
+      return s.copyWith(isCompleted: nowCompleted);
+    }).toList();
+
+    _exercises[exIndex] = ex.copyWith(sets: updatedSets);
+    notifyListeners();
+    return nowCompleted;
   }
 
   void toggleSetEffective(String exerciseBlockId, String setId) {

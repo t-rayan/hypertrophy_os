@@ -29,6 +29,140 @@ class HistoryTabView extends ConsumerWidget {
     return '$month ${local.day}, ${local.year} · $hour:$minute';
   }
 
+  void _refreshProviders(WidgetRef ref) {
+    ref.invalidate(microcycleVolumeProvider);
+    ref.invalidate(currentWeekVolumeProvider);
+    ref.invalidate(muscleVolumeBreakdownProvider);
+    ref.invalidate(latestUnfinishedSessionProvider);
+  }
+
+  Future<void> _confirmDeleteSession(
+    BuildContext context,
+    WidgetRef ref,
+    WorkoutSessionHistoryItem session,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: AppColors.surfaceCard,
+        title: const Text(
+          'Delete Workout Session?',
+          style: TextStyle(
+            color: AppColors.textPrimary,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        content: Text(
+          'Remove ${_formatDateLabel(session.startedAt)} (${session.effectiveSets} effective sets)? This will also update your weekly volume gauges.',
+          style: const TextStyle(color: AppColors.textSecondary),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text(
+              'Cancel',
+              style: TextStyle(color: AppColors.textSecondary),
+            ),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFEF4444),
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+
+    await ref.read(workoutRepositoryProvider).deleteSession(session.sessionId);
+    _refreshProviders(ref);
+
+    if (context.mounted) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(content: Text('Workout session deleted')),
+        );
+    }
+  }
+
+  Future<void> _confirmClearAll(BuildContext context, WidgetRef ref) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: AppColors.surfaceCard,
+        title: const Text(
+          'Clear All History?',
+          style: TextStyle(
+            color: AppColors.textPrimary,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        content: const Text(
+          'Delete all recorded workout sessions, exercises, and sets from SQLite?',
+          style: TextStyle(color: AppColors.textSecondary),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text(
+              'Cancel',
+              style: TextStyle(color: AppColors.textSecondary),
+            ),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFEF4444),
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Clear All'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+
+    await ref.read(workoutRepositoryProvider).clearAllWorkoutHistory();
+    _refreshProviders(ref);
+
+    if (context.mounted) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(content: Text('All workout history cleared')),
+        );
+    }
+  }
+
+  Future<void> _seedMesocycle(
+    BuildContext context,
+    WidgetRef ref, {
+    required int weeks,
+  }) async {
+    final count = await ref
+        .read(workoutRepositoryProvider)
+        .seedMesocycleData(weeks: weeks, replaceExisting: true);
+    _refreshProviders(ref);
+
+    if (context.mounted) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              'Loaded fresh $weeks-week mesocycle ($count sessions)',
+            ),
+          ),
+        );
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final historyAsync = ref.watch(workoutHistoryProvider);
@@ -49,15 +183,19 @@ class HistoryTabView extends ConsumerWidget {
       ),
       data: (sessions) {
         if (sessions.isEmpty) {
-          return const Center(
+          return Center(
             child: Padding(
-              padding: EdgeInsets.all(24),
+              padding: const EdgeInsets.all(24),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.history, size: 44, color: AppColors.amberAccent),
-                  SizedBox(height: 12),
-                  Text(
+                  const Icon(
+                    Icons.history,
+                    size: 44,
+                    color: AppColors.amberAccent,
+                  ),
+                  const SizedBox(height: 12),
+                  const Text(
                     'No Completed Workouts Yet',
                     style: TextStyle(
                       fontSize: 18,
@@ -65,11 +203,37 @@ class HistoryTabView extends ConsumerWidget {
                       color: AppColors.textPrimary,
                     ),
                   ),
-                  SizedBox(height: 6),
-                  Text(
-                    'Finish a session in Train to record set counts and tonnage here.',
+                  const SizedBox(height: 6),
+                  const Text(
+                    'Finish a session in Train or seed a fresh 4-week / 6-week mesocycle to populate volume history.',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: AppColors.textSecondary),
+                  ),
+                  const SizedBox(height: 20),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    alignment: WrapAlignment.center,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: () => _seedMesocycle(context, ref, weeks: 4),
+                        icon: const Icon(Icons.auto_graph, size: 18),
+                        label: const Text('Load 4-Week Meso'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.amberAccent,
+                          side: const BorderSide(color: AppColors.amberAccent),
+                        ),
+                      ),
+                      FilledButton.icon(
+                        onPressed: () => _seedMesocycle(context, ref, weeks: 6),
+                        icon: const Icon(Icons.auto_graph, size: 18),
+                        label: const Text('Load 6-Week Meso'),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppColors.amberAccent,
+                          foregroundColor: AppColors.titaniumBg,
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -77,14 +241,85 @@ class HistoryTabView extends ConsumerWidget {
           );
         }
 
-        return ListView.separated(
-          padding: const EdgeInsets.all(16),
-          itemCount: sessions.length,
-          separatorBuilder: (_, _) => const SizedBox(height: 12),
-          itemBuilder: (context, index) => _SessionHistoryCard(
-            item: sessions[index],
-            dateLabel: _formatDateLabel(sessions[index].startedAt),
-          ),
+        return Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '${sessions.length} Completed Sessions',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ),
+                  PopupMenuButton<String>(
+                    color: AppColors.surfaceElevated,
+                    icon: const Icon(
+                      Icons.more_horiz,
+                      color: AppColors.amberAccent,
+                    ),
+                    tooltip: 'Mesocycle Data & Cleanup',
+                    onSelected: (value) {
+                      if (value == 'seed_4') {
+                        _seedMesocycle(context, ref, weeks: 4);
+                      } else if (value == 'seed_6') {
+                        _seedMesocycle(context, ref, weeks: 6);
+                      } else if (value == 'clear_all') {
+                        _confirmClearAll(context, ref);
+                      }
+                    },
+                    itemBuilder: (context) => const [
+                      PopupMenuItem(
+                        value: 'seed_4',
+                        child: Text(
+                          'Replace with Fresh 4-Week Meso',
+                          style: TextStyle(color: AppColors.textPrimary),
+                        ),
+                      ),
+                      PopupMenuItem(
+                        value: 'seed_6',
+                        child: Text(
+                          'Replace with Fresh 6-Week Meso',
+                          style: TextStyle(color: AppColors.textPrimary),
+                        ),
+                      ),
+                      PopupMenuDivider(),
+                      PopupMenuItem(
+                        value: 'clear_all',
+                        child: Text(
+                          'Clear All History',
+                          style: TextStyle(color: Color(0xFFEF4444)),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: ListView.separated(
+                padding: const EdgeInsets.fromLTRB(16, 6, 16, 20),
+                itemCount: sessions.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 12),
+                itemBuilder: (context, index) {
+                  final session = sessions[index];
+                  return _SessionHistoryCard(
+                    item: session,
+                    dateLabel: _formatDateLabel(session.startedAt),
+                    onDelete: () =>
+                        _confirmDeleteSession(context, ref, session),
+                  );
+                },
+              ),
+            ),
+          ],
         );
       },
     );
@@ -92,10 +327,15 @@ class HistoryTabView extends ConsumerWidget {
 }
 
 class _SessionHistoryCard extends StatelessWidget {
-  const _SessionHistoryCard({required this.item, required this.dateLabel});
+  const _SessionHistoryCard({
+    required this.item,
+    required this.dateLabel,
+    required this.onDelete,
+  });
 
   final WorkoutSessionHistoryItem item;
   final String dateLabel;
+  final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -114,6 +354,8 @@ class _SessionHistoryCard extends StatelessWidget {
                 Expanded(
                   child: Text(
                     dateLabel,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w700,
@@ -123,6 +365,7 @@ class _SessionHistoryCard extends StatelessWidget {
                 ),
                 if (item.isDeload)
                   Container(
+                    margin: const EdgeInsets.only(right: 4),
                     padding: const EdgeInsets.symmetric(
                       horizontal: 8,
                       vertical: 3,
@@ -140,6 +383,16 @@ class _SessionHistoryCard extends StatelessWidget {
                       ),
                     ),
                   ),
+                IconButton(
+                  onPressed: onDelete,
+                  icon: const Icon(
+                    Icons.delete_outline,
+                    size: 20,
+                    color: AppColors.textSecondary,
+                  ),
+                  tooltip: 'Delete session',
+                  visualDensity: VisualDensity.compact,
+                ),
               ],
             ),
             const SizedBox(height: 6),

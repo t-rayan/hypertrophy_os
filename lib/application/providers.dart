@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/database/app_database.dart';
 import '../data/repositories/workout_repository.dart';
+import '../domain/models/muscle_group.dart';
 import '../state/rest_timer_notifier.dart';
 import 'active_workout_controller.dart';
 
@@ -41,18 +42,63 @@ final latestUnfinishedSessionProvider =
       return repo.getLatestUnfinishedSession();
     });
 
+/// 0 = current 7-day Monday-to-Monday microcycle, -1 = previous 7 days, etc.
+final microcycleOffsetProvider = StateProvider<int>((ref) => 0);
+
+({DateTime start, DateTime end}) microcycleWindowForOffset(
+  int offsetWeeks, {
+  DateTime? now,
+}) {
+  final reference = now ?? DateTime.now();
+  final daysSinceMonday = reference.weekday - DateTime.monday;
+  final currentMonday = DateTime(
+    reference.year,
+    reference.month,
+    reference.day,
+  ).subtract(Duration(days: daysSinceMonday));
+
+  final start = currentMonday.add(Duration(days: offsetWeeks * 7));
+  final end = start.add(const Duration(days: 7));
+  return (start: start, end: end);
+}
+
+final microcycleVolumeProvider = FutureProvider<List<MuscleVolumeSummary>>((
+  ref,
+) async {
+  final repo = ref.watch(workoutRepositoryProvider);
+  final offsetWeeks = ref.watch(microcycleOffsetProvider);
+  final window = microcycleWindowForOffset(offsetWeeks);
+
+  return repo.getWeeklyVolumeSummary(
+    weekStart: window.start,
+    weekEnd: window.end,
+  );
+});
+
+final muscleVolumeBreakdownProvider =
+    FutureProvider.family<List<MuscleExerciseContribution>, MuscleGroup>((
+      ref,
+      muscle,
+    ) async {
+      final repo = ref.watch(workoutRepositoryProvider);
+      final offsetWeeks = ref.watch(microcycleOffsetProvider);
+      final window = microcycleWindowForOffset(offsetWeeks);
+
+      return repo.getMuscleVolumeBreakdown(
+        muscle: muscle,
+        weekStart: window.start,
+        weekEnd: window.end,
+      );
+    });
+
 final currentWeekVolumeProvider = FutureProvider<List<MuscleVolumeSummary>>((
   ref,
 ) async {
   final repo = ref.watch(workoutRepositoryProvider);
-  final now = DateTime.now();
-  final daysSinceMonday = now.weekday - DateTime.monday;
-  final monday = DateTime(
-    now.year,
-    now.month,
-    now.day,
-  ).subtract(Duration(days: daysSinceMonday));
-  final nextMonday = monday.add(const Duration(days: 7));
+  final window = microcycleWindowForOffset(0);
 
-  return repo.getWeeklyVolumeSummary(weekStart: monday, weekEnd: nextMonday);
+  return repo.getWeeklyVolumeSummary(
+    weekStart: window.start,
+    weekEnd: window.end,
+  );
 });

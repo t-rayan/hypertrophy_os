@@ -21,6 +21,24 @@ class MuscleVolumeSummary {
   });
 }
 
+class MuscleExerciseContribution {
+  final String exerciseId;
+  final String exerciseName;
+  final bool isPrimary;
+  final double multiplier;
+  final int effectiveSetsLogged;
+  final double contributedSets;
+
+  const MuscleExerciseContribution({
+    required this.exerciseId,
+    required this.exerciseName,
+    required this.isPrimary,
+    required this.multiplier,
+    required this.effectiveSetsLogged,
+    required this.contributedSets,
+  });
+}
+
 class CompletedSetInput {
   final double weightKg;
   final int reps;
@@ -101,6 +119,44 @@ class _SessionAccumulator {
   int totalSets = 0;
   int effectiveSets = 0;
   double totalTonnageKg = 0.0;
+}
+
+class _ExerciseContributionAcc {
+  _ExerciseContributionAcc({
+    required this.exerciseId,
+    required this.exerciseName,
+    required this.isPrimary,
+    required this.multiplier,
+  });
+
+  final String exerciseId;
+  final String exerciseName;
+  final bool isPrimary;
+  final double multiplier;
+  int effectiveSetsLogged = 0;
+  double contributedSets = 0.0;
+}
+
+class _SeedExerciseSpec {
+  const _SeedExerciseSpec({
+    required this.name,
+    required this.primaryMuscle,
+    required this.secondaryMultipliers,
+    required this.baseWeightKg,
+    required this.incrementKg,
+    required this.repMin,
+    required this.repMax,
+    required this.baseWorkingSets,
+  });
+
+  final String name;
+  final MuscleGroup primaryMuscle;
+  final Map<MuscleGroup, double> secondaryMultipliers;
+  final double baseWeightKg;
+  final double incrementKg;
+  final int repMin;
+  final int repMax;
+  final int baseWorkingSets;
 }
 
 class WorkoutRepository {
@@ -261,7 +317,7 @@ class WorkoutRepository {
             reps: s.reps,
             rir: s.rir,
             isWarmup: !s.isEffectiveSet,
-            loggedAt: DateTime.now(),
+            loggedAt: sessionTime,
           );
         }
       }
@@ -271,7 +327,7 @@ class WorkoutRepository {
       )..where((t) => t.id.equals(sessionId))).write(
         WorkoutSessionsCompanion(
           status: const Value('completed'),
-          completedAt: Value(DateTime.now()),
+          completedAt: Value(sessionTime.add(const Duration(minutes: 55))),
         ),
       );
 
@@ -423,13 +479,376 @@ class WorkoutRepository {
   }
 
   Future<void> discardSession(String sessionId) async {
-    await (_db.delete(
-      _db.workoutSessions,
-    )..where((t) => t.id.equals(sessionId))).go();
+    await deleteSession(sessionId);
   }
 
-  /// Computes weekly fractional sets and volume zone for all 14 muscles
-  /// for sets logged from [weekStart] (inclusive) to [weekEnd] (exclusive).
+  Future<void> deleteSession(String sessionId) async {
+    await _db.transaction(() async {
+      final seRows = await (_db.select(
+        _db.sessionExercises,
+      )..where((t) => t.sessionId.equals(sessionId))).get();
+      final seIds = seRows.map((e) => e.id).toList();
+
+      if (seIds.isNotEmpty) {
+        await (_db.delete(
+          _db.loggedSets,
+        )..where((t) => t.sessionExerciseId.isIn(seIds))).go();
+      }
+
+      await (_db.delete(
+        _db.sessionExercises,
+      )..where((t) => t.sessionId.equals(sessionId))).go();
+
+      await (_db.delete(
+        _db.workoutSessions,
+      )..where((t) => t.id.equals(sessionId))).go();
+    });
+  }
+
+  Future<void> clearAllWorkoutHistory() async {
+    await _db.transaction(() async {
+      await _db.delete(_db.loggedSets).go();
+      await _db.delete(_db.sessionExercises).go();
+      await _db.delete(_db.workoutSessions).go();
+    });
+  }
+
+  Future<int> seedMesocycleData({
+    int weeks = 6,
+    bool replaceExisting = true,
+  }) async {
+    final pushDay = <_SeedExerciseSpec>[
+      const _SeedExerciseSpec(
+        name: 'Barbell Bench Press',
+        primaryMuscle: MuscleGroup.chest,
+        secondaryMultipliers: {
+          MuscleGroup.anteriorDelts: 0.5,
+          MuscleGroup.triceps: 0.5,
+        },
+        baseWeightKg: 75.0,
+        incrementKg: 2.5,
+        repMin: 6,
+        repMax: 10,
+        baseWorkingSets: 4,
+      ),
+      const _SeedExerciseSpec(
+        name: 'Incline Dumbbell Press',
+        primaryMuscle: MuscleGroup.chest,
+        secondaryMultipliers: {
+          MuscleGroup.anteriorDelts: 0.5,
+          MuscleGroup.triceps: 0.5,
+        },
+        baseWeightKg: 28.0,
+        incrementKg: 2.0,
+        repMin: 8,
+        repMax: 12,
+        baseWorkingSets: 3,
+      ),
+      const _SeedExerciseSpec(
+        name: 'Seated Dumbbell Overhead Press',
+        primaryMuscle: MuscleGroup.anteriorDelts,
+        secondaryMultipliers: {
+          MuscleGroup.lateralDelts: 0.5,
+          MuscleGroup.triceps: 0.5,
+        },
+        baseWeightKg: 22.0,
+        incrementKg: 2.0,
+        repMin: 8,
+        repMax: 12,
+        baseWorkingSets: 3,
+      ),
+      const _SeedExerciseSpec(
+        name: 'Cable Lateral Raise',
+        primaryMuscle: MuscleGroup.lateralDelts,
+        secondaryMultipliers: {},
+        baseWeightKg: 10.0,
+        incrementKg: 1.25,
+        repMin: 12,
+        repMax: 16,
+        baseWorkingSets: 4,
+      ),
+      const _SeedExerciseSpec(
+        name: 'EZ-Bar Skull Crusher',
+        primaryMuscle: MuscleGroup.triceps,
+        secondaryMultipliers: {},
+        baseWeightKg: 30.0,
+        incrementKg: 2.5,
+        repMin: 10,
+        repMax: 14,
+        baseWorkingSets: 3,
+      ),
+    ];
+
+    final pullDay = <_SeedExerciseSpec>[
+      const _SeedExerciseSpec(
+        name: 'Lat Pulldown',
+        primaryMuscle: MuscleGroup.lats,
+        secondaryMultipliers: {
+          MuscleGroup.biceps: 0.5,
+          MuscleGroup.upperBack: 0.5,
+          MuscleGroup.forearms: 0.5,
+        },
+        baseWeightKg: 65.0,
+        incrementKg: 2.5,
+        repMin: 8,
+        repMax: 12,
+        baseWorkingSets: 4,
+      ),
+      const _SeedExerciseSpec(
+        name: 'Chest-Supported Cable Row',
+        primaryMuscle: MuscleGroup.upperBack,
+        secondaryMultipliers: {
+          MuscleGroup.lats: 0.5,
+          MuscleGroup.biceps: 0.5,
+          MuscleGroup.rearDelts: 0.5,
+        },
+        baseWeightKg: 60.0,
+        incrementKg: 2.5,
+        repMin: 8,
+        repMax: 12,
+        baseWorkingSets: 4,
+      ),
+      const _SeedExerciseSpec(
+        name: 'Reverse Pec Deck',
+        primaryMuscle: MuscleGroup.rearDelts,
+        secondaryMultipliers: {MuscleGroup.upperBack: 0.5},
+        baseWeightKg: 35.0,
+        incrementKg: 2.5,
+        repMin: 12,
+        repMax: 16,
+        baseWorkingSets: 3,
+      ),
+      const _SeedExerciseSpec(
+        name: 'Incline Dumbbell Curl',
+        primaryMuscle: MuscleGroup.biceps,
+        secondaryMultipliers: {MuscleGroup.forearms: 0.5},
+        baseWeightKg: 14.0,
+        incrementKg: 1.0,
+        repMin: 10,
+        repMax: 14,
+        baseWorkingSets: 4,
+      ),
+    ];
+
+    final legsDay = <_SeedExerciseSpec>[
+      const _SeedExerciseSpec(
+        name: 'Hack Squat',
+        primaryMuscle: MuscleGroup.quads,
+        secondaryMultipliers: {MuscleGroup.glutes: 0.5},
+        baseWeightKg: 100.0,
+        incrementKg: 5.0,
+        repMin: 6,
+        repMax: 10,
+        baseWorkingSets: 4,
+      ),
+      const _SeedExerciseSpec(
+        name: 'Romanian Deadlift',
+        primaryMuscle: MuscleGroup.hamstrings,
+        secondaryMultipliers: {
+          MuscleGroup.glutes: 0.5,
+          MuscleGroup.upperBack: 0.5,
+          MuscleGroup.forearms: 0.5,
+        },
+        baseWeightKg: 95.0,
+        incrementKg: 5.0,
+        repMin: 6,
+        repMax: 10,
+        baseWorkingSets: 3,
+      ),
+      const _SeedExerciseSpec(
+        name: 'Seated Leg Curl',
+        primaryMuscle: MuscleGroup.hamstrings,
+        secondaryMultipliers: {},
+        baseWeightKg: 45.0,
+        incrementKg: 2.5,
+        repMin: 10,
+        repMax: 14,
+        baseWorkingSets: 3,
+      ),
+      const _SeedExerciseSpec(
+        name: 'Standing Calf Raise',
+        primaryMuscle: MuscleGroup.calves,
+        secondaryMultipliers: {},
+        baseWeightKg: 70.0,
+        incrementKg: 5.0,
+        repMin: 10,
+        repMax: 15,
+        baseWorkingSets: 4,
+      ),
+      const _SeedExerciseSpec(
+        name: 'Hanging Leg Raise',
+        primaryMuscle: MuscleGroup.absCore,
+        secondaryMultipliers: {},
+        baseWeightKg: 10.0,
+        incrementKg: 1.25,
+        repMin: 10,
+        repMax: 15,
+        baseWorkingSets: 3,
+      ),
+    ];
+
+    return _db.transaction(() async {
+      if (replaceExisting) {
+        await _db.delete(_db.loggedSets).go();
+        await _db.delete(_db.sessionExercises).go();
+        await _db.delete(_db.workoutSessions).go();
+      }
+
+      final existingExercises = await _db.select(_db.exercises).get();
+      final byLowerName = <String, Exercise>{
+        for (final ex in existingExercises) ex.name.trim().toLowerCase(): ex,
+      };
+
+      Future<String> ensureExerciseId(_SeedExerciseSpec spec) async {
+        final found = byLowerName[spec.name.trim().toLowerCase()];
+        if (found != null) return found.id;
+
+        final newId = 'ex_${_uuid.v4()}';
+        final secondaryJson = jsonEncode({
+          for (final entry in spec.secondaryMultipliers.entries)
+            entry.key.name: entry.value,
+        });
+        await _db
+            .into(_db.exercises)
+            .insert(
+              ExercisesCompanion.insert(
+                id: newId,
+                name: spec.name,
+                primaryMuscleKey: spec.primaryMuscle.name,
+                secondaryMultipliersJson: Value(secondaryJson),
+                defaultRepMin: Value(spec.repMin),
+                defaultRepMax: Value(spec.repMax),
+                defaultIncrementKg: Value(spec.incrementKg),
+                isCustom: const Value(false),
+              ),
+            );
+        byLowerName[spec.name.trim().toLowerCase()] = Exercise(
+          id: newId,
+          name: spec.name,
+          primaryMuscleKey: spec.primaryMuscle.name,
+          secondaryMultipliersJson: secondaryJson,
+          defaultRepMin: spec.repMin,
+          defaultRepMax: spec.repMax,
+          defaultIncrementKg: spec.incrementKg,
+          isCustom: false,
+        );
+        return newId;
+      }
+
+      final now = DateTime.now();
+      final daysSinceMonday = now.weekday - DateTime.monday;
+      final currentMonday = DateTime(
+        now.year,
+        now.month,
+        now.day,
+      ).subtract(Duration(days: daysSinceMonday));
+
+      var createdSessions = 0;
+
+      for (var weekIndex = 0; weekIndex < weeks; weekIndex++) {
+        final offsetFromCurrent = weekIndex - (weeks - 1);
+        final weekMonday = currentMonday.add(
+          Duration(days: offsetFromCurrent * 7),
+        );
+        final isDeloadWeek = weekIndex == weeks - 1;
+        final accumulationStep = isDeloadWeek
+            ? (weekIndex - 1).clamp(0, 5)
+            : weekIndex;
+
+        final schedule =
+            <(int dayOffset, int hour, List<_SeedExerciseSpec> plan)>[
+              (0, 17, pushDay),
+              (1, 17, pullDay),
+              (2, 17, legsDay),
+              (4, 17, pushDay),
+              (5, 10, pullDay),
+            ];
+
+        for (var dayIdx = 0; dayIdx < schedule.length; dayIdx++) {
+          final (dayOffset, hour, plan) = schedule[dayIdx];
+          final sessionStart = weekMonday.add(
+            Duration(days: dayOffset, hours: hour),
+          );
+
+          if (sessionStart.isAfter(now)) continue;
+
+          final sessionId = await startSession(
+            startedAt: sessionStart,
+            isDeload: isDeloadWeek,
+          );
+          createdSessions++;
+
+          for (var exIdx = 0; exIdx < plan.length; exIdx++) {
+            final spec = plan[exIdx];
+            final exerciseId = await ensureExerciseId(spec);
+            final seId = await addExerciseToSession(
+              sessionId: sessionId,
+              exerciseId: exerciseId,
+              sortOrder: exIdx,
+            );
+
+            final weight = isDeloadWeek
+                ? spec.baseWeightKg
+                : spec.baseWeightKg +
+                      (spec.incrementKg * (accumulationStep ~/ 2));
+
+            final workingSetsCount = isDeloadWeek
+                ? 2
+                : (spec.baseWorkingSets + (accumulationStep >= 2 ? 1 : 0));
+
+            final rirTarget = isDeloadWeek
+                ? 4
+                : (3 - accumulationStep).clamp(1, 3);
+
+            var setNumber = 1;
+
+            if (spec.secondaryMultipliers.isNotEmpty) {
+              await logSet(
+                sessionExerciseId: seId,
+                setNumber: setNumber++,
+                weightKg: (weight * 0.6).roundToDouble(),
+                reps: 8,
+                rir: 5,
+                isWarmup: true,
+                loggedAt: sessionStart.add(Duration(minutes: exIdx * 10 + 1)),
+              );
+            }
+
+            for (var s = 0; s < workingSetsCount; s++) {
+              final reps = isDeloadWeek
+                  ? spec.repMin
+                  : (spec.repMin + (accumulationStep % 3) - (s > 1 ? 1 : 0))
+                        .clamp(spec.repMin, spec.repMax);
+
+              await logSet(
+                sessionExerciseId: seId,
+                setNumber: setNumber++,
+                weightKg: weight,
+                reps: reps,
+                rir: rirTarget,
+                isWarmup: false,
+                loggedAt: sessionStart.add(
+                  Duration(minutes: exIdx * 10 + 3 + s * 2),
+                ),
+              );
+            }
+          }
+
+          await (_db.update(
+            _db.workoutSessions,
+          )..where((t) => t.id.equals(sessionId))).write(
+            WorkoutSessionsCompanion(
+              status: const Value('completed'),
+              completedAt: Value(sessionStart.add(const Duration(minutes: 60))),
+            ),
+          );
+        }
+      }
+
+      return createdSessions;
+    });
+  }
+
   Future<List<MuscleVolumeSummary>> getWeeklyVolumeSummary({
     required DateTime weekStart,
     required DateTime weekEnd,
@@ -471,8 +890,6 @@ class WorkoutRepository {
 
     final rows = await query.get();
 
-    // Group logged sets by sessionExerciseId so each exercise's sets are
-    // evaluated together with its ExerciseMuscleMapping.
     final setsBySessionExercise = <String, List<SetRecord>>{};
     final mappingBySessionExercise = <String, ExerciseMuscleMapping>{};
 
@@ -523,6 +940,137 @@ class WorkoutRepository {
           );
         }(),
     ];
+  }
+
+  Future<List<MuscleExerciseContribution>> getMuscleVolumeBreakdown({
+    required MuscleGroup muscle,
+    required DateTime weekStart,
+    required DateTime weekEnd,
+  }) async {
+    final query =
+        _db.select(_db.loggedSets).join([
+          innerJoin(
+            _db.sessionExercises,
+            _db.sessionExercises.id.equalsExp(_db.loggedSets.sessionExerciseId),
+          ),
+          innerJoin(
+            _db.exercises,
+            _db.exercises.id.equalsExp(_db.sessionExercises.exerciseId),
+          ),
+        ])..where(
+          _db.loggedSets.loggedAt.isBiggerOrEqualValue(weekStart) &
+              _db.loggedSets.loggedAt.isSmallerThanValue(weekEnd),
+        );
+
+    final rows = await query.get();
+
+    final setsBySe = <String, List<SetRecord>>{};
+    final exBySe = <String, Exercise>{};
+
+    for (final row in rows) {
+      final setRow = row.readTable(_db.loggedSets);
+      final seRow = row.readTable(_db.sessionExercises);
+      final exRow = row.readTable(_db.exercises);
+
+      exBySe[seRow.id] = exRow;
+      setsBySe
+          .putIfAbsent(seRow.id, () => [])
+          .add(
+            SetRecord(
+              weightKg: setRow.weightKg,
+              reps: setRow.reps,
+              rir: setRow.rir,
+              isWarmup: setRow.isWarmup,
+            ),
+          );
+    }
+
+    final accByExercise = <String, _ExerciseContributionAcc>{};
+
+    for (final entry in setsBySe.entries) {
+      final exRow = exBySe[entry.key];
+      if (exRow == null) continue;
+
+      final mapping = _mapExercise(exRow);
+      final isPrimary = mapping.primaryMuscle == muscle;
+      final secondaryMult = mapping.secondaryMultipliers[muscle] ?? 0.0;
+
+      if (!isPrimary && secondaryMult <= 0.0) continue;
+
+      final multiplier = isPrimary ? 1.0 : secondaryMult;
+      final effectiveSets = entry.value.where((s) => !s.isWarmup).toList();
+      if (effectiveSets.isEmpty) continue;
+
+      final perExerciseVolume = VolumeCalculator.calculateExerciseVolume(
+        sets: effectiveSets,
+        mapping: mapping,
+      );
+      final addedSets = perExerciseVolume[muscle] ?? 0.0;
+
+      final acc = accByExercise.putIfAbsent(
+        exRow.id,
+        () => _ExerciseContributionAcc(
+          exerciseId: exRow.id,
+          exerciseName: exRow.name,
+          isPrimary: isPrimary,
+          multiplier: multiplier,
+        ),
+      );
+      acc.effectiveSetsLogged += effectiveSets.length;
+      acc.contributedSets += addedSets;
+    }
+
+    final result = [
+      for (final acc in accByExercise.values)
+        MuscleExerciseContribution(
+          exerciseId: acc.exerciseId,
+          exerciseName: acc.exerciseName,
+          isPrimary: acc.isPrimary,
+          multiplier: acc.multiplier,
+          effectiveSetsLogged: acc.effectiveSetsLogged,
+          contributedSets: acc.contributedSets,
+        ),
+    ];
+
+    result.sort((a, b) {
+      if (a.isPrimary != b.isPrimary) {
+        return a.isPrimary ? -1 : 1;
+      }
+      return b.contributedSets.compareTo(a.contributedSets);
+    });
+
+    return result;
+  }
+
+  Future<void> saveMuscleLandmark({
+    required MuscleGroup muscle,
+    required int mev,
+    required int mavLow,
+    required int mavHigh,
+    required int mrv,
+  }) async {
+    await _db
+        .into(_db.muscleLandmarks)
+        .insertOnConflictUpdate(
+          MuscleLandmarksCompanion.insert(
+            muscleKey: muscle.name,
+            mev: mev,
+            mavLow: mavLow,
+            mavHigh: mavHigh,
+            mrv: mrv,
+          ),
+        );
+  }
+
+  Future<void> resetMuscleLandmark(MuscleGroup muscle) async {
+    final defaults = muscle.defaultLandmark;
+    await saveMuscleLandmark(
+      muscle: muscle,
+      mev: defaults.mev,
+      mavLow: defaults.mavLow,
+      mavHigh: defaults.mavHigh,
+      mrv: defaults.mrv,
+    );
   }
 
   Future<ProgressionRecommendation> getProgressionForExercise(
